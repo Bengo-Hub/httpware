@@ -26,3 +26,6 @@ require (
 	golang.org/x/text v0.23.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
+
+// v0.27.0 was cut from the stale main branch and lacks netguard, geo and richtext; use v0.27.1.
+retract v0.27.0
