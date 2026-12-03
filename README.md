@@ -208,6 +208,19 @@ decides the bucket, the size limit, the accepted types, whether images are re-en
 trailing bytes removed; since v0.20.0 downscaled and stored as WebP) and the malware scan policy
 (see "Upload safety" below).
 
+Videos go through one transcode too (v0.27.0, `video.go`), so a phone clip, a WhatsApp video
+and a generated draft are stored the same way: H.264 High, yuv420p, AAC, at most 1920 px on the
+long edge (orientation kept), at most 30 fps, fast start, and every metadata tag removed (GPS,
+device, creation time). The original is kept when the transcode is not smaller. It needs ffmpeg
+(`FFMPEG_PATH` or on PATH); without it the file is stored as it is.
+
+```go
+res, err := store.PutVideoFile(ctx, key, "/tmp/upload.mov", objectstore.DefaultVideoProfile)
+// or, to work on the file before storing it:
+res, err = objectstore.OptimiseVideo(ctx, "", src, dst, objectstore.VideoProfile{MaxSide: 1080})
+// errors.Is(err, objectstore.ErrNoFFmpeg) means: store the original
+```
+
 ```go
 store, _ := objectstore.New("inventory", objectstore.FromEnv())
 up, err := objectstore.ReadUpload(w, r, "file", objectstore.TypeItemImages) // 400 when IsUploadError
