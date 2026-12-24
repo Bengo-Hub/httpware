@@ -442,17 +442,21 @@ netguard.IsPublicIP(ip)   // net.IP
 - `AllowPrivate` turns the address and port checks off; use it only in tests that serve from 127.0.0.1.
 - Used by marketflow-api (`internal/platform/publicweb`) and marketflow-ai (`internal/guardrail`).
 
-### Year in review: `recap` (v0.28.0)
+### Year in review: `recap` (v0.28.0, Resolve and labels v0.28.2)
 
 One contract for every service's year recap. Each service computes its own recap from its own
-data, stores it as a snapshot and serves it in this shape. shared-ui-lib's `./recap` viewer shows
-any of them, and marketflow-api merges them into one business year and sends customer recaps.
+data when asked (SQL aggregates over existing indexes), keeps it in Redis for the refresh cooldown
+(a finished year for a day) and serves it in this shape. No snapshot table and no daily job.
+shared-ui-lib's `./recap` viewer shows any of them, and marketflow-api merges them into one
+business year and sends customer recaps.
 
 ```go
 import "github.com/Bengo-Hub/httpware/recap"
 
-s, _ := recap.PlatformDefaults()              // built-in defaults + RECAP_DEFAULTS env JSON
-s, _ = s.ApplyMap(tenantMeta["year_recap"])   // a tenant's customised keys only
+// Built-in defaults, then RECAP_DEFAULTS env JSON, then the platform service_configs row
+// (recap.ConfigKey, no tenant), then the tenant's row. The service implements only
+// recap.OverrideStore over its own service_configs table; a bad layer is logged and skipped.
+s := recap.Resolve(ctx, store, tenantID, log)
 w := s.Window(year, time.Now())              // From, To (exclusive), CoveredTo, Final
 prevFrom, prevTo := s.SameSpanLastYear(w)     // honest growth: same days last year
 
@@ -465,7 +469,10 @@ r, err := recap.NewBuilder(recap.ScopeBusiness, "", "pos", w, s).
 ```
 
 - Numbers come from SQL; titles and captions come from fixed English and Swahili copy
-  (`RegisterCopy` for a service's own keys), never from a model.
+  (`RegisterCopy` for a service's own keys), never from a model. Peaks are named with
+  `MonthLabel`, `WeekdayLabel`, `HourLabel` and `DateLabel` (v0.28.1), so every service says them alike.
+- A service with no service_configs table (maskani) uses `PlatformDefaults` and `Apply`/`ApplyMap`
+  over its own tenant settings instead of `Resolve`.
 - Zero and empty cards are dropped, a growth card needs a real comparison, and a personal scope
   (customer, guest, host, giver, resident) refuses any item marked `Person`.
 - `Require(activity, min)` keeps customers under `min_customer_visits` out.
