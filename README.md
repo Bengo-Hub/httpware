@@ -15,7 +15,7 @@ Standardized HTTP middleware for Codevertex microservices, eliminating code dupl
 - **CORS / StandardCORS** - the one browser cross-origin policy for every service
 - **RequireServiceKey / ValidServiceKey** - constant-time, fail-closed service-to-service key check
 - **StaticMedia, MediaSigner, IsStreaming / BypassForStreaming** - media serving and streaming helpers
-- Sub-packages: `contact`, `money`, `tax`, `pii`, `objectstore`, `tenantexport`
+- Sub-packages: `contact`, `money`, `tax`, `pii`, `objectstore`, `tenantexport`, `recap`
 
 ## Installation
 
@@ -441,6 +441,37 @@ netguard.IsPublicIP(ip)   // net.IP
 - The client ignores proxy environment variables, so the dial check always sees the real target.
 - `AllowPrivate` turns the address and port checks off; use it only in tests that serve from 127.0.0.1.
 - Used by marketflow-api (`internal/platform/publicweb`) and marketflow-ai (`internal/guardrail`).
+
+### Year in review: `recap` (v0.28.0)
+
+One contract for every service's year recap. Each service computes its own recap from its own
+data, stores it as a snapshot and serves it in this shape. shared-ui-lib's `./recap` viewer shows
+any of them, and marketflow-api merges them into one business year and sends customer recaps.
+
+```go
+import "github.com/Bengo-Hub/httpware/recap"
+
+s, _ := recap.PlatformDefaults()              // built-in defaults + RECAP_DEFAULTS env JSON
+s, _ = s.ApplyMap(tenantMeta["year_recap"])   // a tenant's customised keys only
+w := s.Window(year, time.Now())              // From, To (exclusive), CoveredTo, Final
+prevFrom, prevTo := s.SameSpanLastYear(w)     // honest growth: same days last year
+
+r, err := recap.NewBuilder(recap.ScopeBusiness, "", "pos", w, s).
+    Stat("revenue", total, "KES").
+    Growth("growth_revenue", total, lastYear, "KES").
+    Peak("best_day", "14 Feb", best, "KES").
+    Top("top_items", "", items).
+    Build(time.Now())                         // ErrNoActivity when nothing to show
+```
+
+- Numbers come from SQL; titles and captions come from fixed English and Swahili copy
+  (`RegisterCopy` for a service's own keys), never from a model.
+- Zero and empty cards are dropped, a growth card needs a real comparison, and a personal scope
+  (customer, guest, host, giver, resident) refuses any item marked `Person`.
+- `Require(activity, min)` keeps customers under `min_customer_visits` out.
+- `Open`, `LauncherYear`, `NeedsCompute` and `RefreshAllowed` drive viewing, the in-app banner,
+  the daily job and the refresh cooldown. `Backoff.Retry` spaces job retries (exponential, jitter,
+  cap, max attempts, `Permanent` stops at once); S2S calls keep shared-service-client's retries.
 
 ## Middleware Details
 
