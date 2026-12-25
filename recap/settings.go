@@ -74,6 +74,10 @@ type Settings struct {
 	CustomerChannels  []string `json:"customer_channels"`
 	RefreshCooldownM  int      `json:"refresh_cooldown_minutes"`
 	TopListSize       int      `json:"top_list_size"`
+	// ExcludeCategories are product categories left out of the top seller and top category
+	// cards, matched by name without regard to case: things sold with an order, such as
+	// packaging, that nobody comes back for. Free lines are always left out by the services.
+	ExcludeCategories []string `json:"exclude_categories"`
 }
 
 // Defaults are the built-in platform defaults.
@@ -91,6 +95,7 @@ func Defaults() Settings {
 		CustomerChannels:  []string{"email", "sms", "whatsapp"},
 		RefreshCooldownM:  15,
 		TopListSize:       5,
+		ExcludeCategories: []string{"packaging"},
 	}
 }
 
@@ -109,6 +114,7 @@ func (s Settings) Apply(raw []byte) (Settings, error) {
 	}
 	out := s
 	out.CustomerChannels = append([]string(nil), s.CustomerChannels...)
+	out.ExcludeCategories = append([]string(nil), s.ExcludeCategories...)
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return s, fmt.Errorf("recap: settings override: %w", err)
 	}
@@ -150,7 +156,24 @@ func (s *Settings) normalise() error {
 	if s.TopListSize < 1 || s.TopListSize > 10 {
 		s.TopListSize = Defaults().TopListSize
 	}
+	s.ExcludeCategories = foldNames(s.ExcludeCategories)
 	return nil
+}
+
+// foldNames trims and lower-cases names, dropping blanks and repeats, so a query can match a
+// category with lower(category) = ANY(names). It never returns nil.
+func foldNames(names []string) []string {
+	out := make([]string, 0, len(names))
+	seen := make(map[string]bool, len(names))
+	for _, n := range names {
+		n = strings.ToLower(strings.TrimSpace(n))
+		if n == "" || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out
 }
 
 // Location returns the settings' timezone, falling back to UTC.

@@ -159,6 +159,25 @@ func TestApplyKeepsDefaultsAndRejectsBadValues(t *testing.T) {
 	}
 }
 
+func TestExcludeCategoriesFoldedAndReplaceable(t *testing.T) {
+	d := Defaults()
+	if len(d.ExcludeCategories) != 1 || d.ExcludeCategories[0] != "packaging" {
+		t.Fatalf("default = %v", d.ExcludeCategories)
+	}
+	s, err := d.Apply([]byte(`{"exclude_categories":[" Packaging ","Carrier Bags","","carrier bags"]}`))
+	if err != nil || len(s.ExcludeCategories) != 2 || s.ExcludeCategories[0] != "packaging" || s.ExcludeCategories[1] != "carrier bags" {
+		t.Fatalf("apply = %v, %v", s.ExcludeCategories, err)
+	}
+	none, err := d.Apply([]byte(`{"exclude_categories":[]}`))
+	if err != nil || none.ExcludeCategories == nil || len(none.ExcludeCategories) != 0 {
+		t.Fatalf("an empty list must clear the default: %v, %v", none.ExcludeCategories, err)
+	}
+	s.ExcludeCategories[0] = "changed"
+	if d.ExcludeCategories[0] != "packaging" {
+		t.Fatal("Apply must not share the defaults' slice")
+	}
+}
+
 func TestBackoffGivesUpAndStopsOnPermanent(t *testing.T) {
 	b := Backoff{Base: time.Millisecond, Max: 4 * time.Millisecond, Attempts: 3}
 	calls := 0
