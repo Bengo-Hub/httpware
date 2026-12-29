@@ -29,8 +29,8 @@ var ErrInvalid = errors.New("invalid setting")
 
 // Where a field of a Record came from.
 const (
-	SourcePlatform = "platform" // the default in code or the platform's row
-	SourceTenant   = "tenant"   // the company's own row
+	SourcePlatform = "platform" // inherited: the default in code or the platform's row
+	SourceTenant   = "tenant"   // the own row of whoever is asking, also when that is the platform
 )
 
 // Fields are the changed fields of a stored row by JSON name.
@@ -66,21 +66,31 @@ type Spec[T any] struct {
 
 // Effective is the setting for a company, or what every company inherits for Platform.
 func (sp Spec[T]) Effective(ctx context.Context, s Store, tenantID uuid.UUID) (Record[T], error) {
-	platform, tenant, err := s.Load(ctx, sp.Key, tenantID)
+	inherited, own, err := load(ctx, s, sp.Key, tenantID)
 	if err != nil {
 		return Record[T]{}, err
 	}
-	return Overlay(sp.Default(), platform, tenant)
+	return Overlay(sp.Default(), inherited, own)
+}
+
+// load reads the row the tenant inherits from and its own. The platform inherits from the default
+// in code only, so its row is its own.
+func load(ctx context.Context, s Store, key string, tenantID uuid.UUID) (inherited, own Fields, err error) {
+	platform, tenant, err := s.Load(ctx, key, tenantID)
+	if tenantID == Platform {
+		return nil, platform, err
+	}
+	return platform, tenant, err
 }
 
 // Customise applies a JSON object with the fields to change and stores only what differs from the
 // layers below. A field set back to the inherited value stops being the company's own.
 func (sp Spec[T]) Customise(ctx context.Context, s Store, tenantID uuid.UUID, patch []byte) (Record[T], error) {
-	platform, own, err := s.Load(ctx, sp.Key, tenantID)
+	inherited, own, err := load(ctx, s, sp.Key, tenantID)
 	if err != nil {
 		return Record[T]{}, err
 	}
-	cur, err := Overlay(sp.Default(), platform, own)
+	cur, err := Overlay(sp.Default(), inherited, own)
 	if err != nil {
 		return cur, err
 	}
@@ -99,15 +109,11 @@ func (sp Spec[T]) Customise(ctx context.Context, s Store, tenantID uuid.UUID, pa
 			return cur, fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
 	}
-	base := sp.Default()
-	if tenantID != Platform {
-		inherited, err := Overlay(base, platform, nil)
-		if err != nil {
-			return cur, err
-		}
-		base = inherited.Value
+	base, err := Overlay(sp.Default(), inherited, nil)
+	if err != nil {
+		return cur, err
 	}
-	diff, err := Diff(base, next.Value)
+	diff, err := Diff(base.Value, next.Value)
 	if err != nil {
 		return cur, err
 	}
@@ -119,10 +125,7 @@ func (sp Spec[T]) Customise(ctx context.Context, s Store, tenantID uuid.UUID, pa
 	if err != nil {
 		return cur, err
 	}
-	if tenantID == Platform {
-		return Overlay(sp.Default(), diff, nil)
-	}
-	return Overlay(sp.Default(), platform, diff)
+	return Overlay(sp.Default(), inherited, diff)
 }
 
 // Reset removes the company's row, so it inherits every field again.

@@ -113,7 +113,10 @@ func inheritAndCustomise(t *testing.T, s Store) {
 	}
 
 	// The platform changes twice, the second time a field of a list item is left out.
-	must(spec.Customise(ctx, s, Platform, []byte(`{"days":21}`)))
+	if r := must(spec.Customise(ctx, s, Platform, []byte(`{"days":21}`))); !r.Customised || r.Sources["days"] != SourceTenant ||
+		r.Sources["alert"] != SourcePlatform || !must(spec.Effective(ctx, s, Platform)).Customised {
+		t.Fatalf("the platform sees which defaults it changed: %+v", r)
+	}
 	must(spec.Customise(ctx, s, Platform, []byte(`{"days":30,"steps":[{"name":"Keys"}]}`)))
 	r := must(spec.Effective(ctx, s, shop))
 	if r.Value.Days != 30 || !r.Value.Alert || len(r.Value.Steps) != 1 || r.Value.Steps[0] != (step{Name: "Keys"}) {
