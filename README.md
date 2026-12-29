@@ -15,7 +15,7 @@ Standardized HTTP middleware for Codevertex microservices, eliminating code dupl
 - **CORS / StandardCORS** - the one browser cross-origin policy for every service
 - **RequireServiceKey / ValidServiceKey** - constant-time, fail-closed service-to-service key check
 - **StaticMedia, MediaSigner, IsStreaming / BypassForStreaming** - media serving and streaming helpers
-- Sub-packages: `contact`, `money`, `tax`, `pii`, `objectstore`, `tenantexport`, `recap`
+- Sub-packages: `contact`, `money`, `tax`, `pii`, `objectstore`, `tenantexport`, `recap`, `settings`
 
 ## Installation
 
@@ -180,6 +180,31 @@ Two small packages so every service treats phone numbers and email addresses the
 - zap fields `pii.Email`, `pii.Phone`, `pii.Address` log the masked form.
 
 Only services that import `contact` pull in `nyaruka/phonenumbers`.
+
+### Inherited settings: `settings` (v0.29.0)
+
+A setting that a company inherits from the platform and may customise. Describe it once and use the
+same three calls everywhere:
+
+```go
+var leavePolicy = settings.Spec[LeavePolicy]{
+	Key: "hr.leave_policy", Description: "Leave rules", Default: DefaultLeavePolicy, Validate: LeavePolicy.validate,
+}
+
+store := settings.SQLStore{DB: db}                       // the service_configs table
+rec, err := leavePolicy.Effective(ctx, store, tenantID)  // rec.Value, rec.Sources, rec.Customised
+rec, err = leavePolicy.Customise(ctx, store, tenantID, body) // body: only the fields to change
+rec, err = leavePolicy.Reset(ctx, store, tenantID)
+```
+
+- Layers: the default in code, the platform's row, the company's row. `settings.Platform` as the tenant
+  reads or changes the platform's row.
+- A row stores only the fields that differ from the layer below, so a company keeps following the
+  platform for what it never touched. Never copy defaults into a row, and never seed them.
+- `errors.Is(err, settings.ErrInvalid)` is a 400.
+- A service without a `service_configs` table, or with an Ent client only, implements `settings.Store`
+  (three methods). erp-api does so over `app_settings`.
+- Database test: `SETTINGS_TEST_POSTGRES_URL` (uses a temporary table only).
 
 ### Object storage: `objectstore` (v0.8.0)
 
