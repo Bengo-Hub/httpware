@@ -135,6 +135,17 @@ func inheritAndCustomise(t *testing.T, s Store) {
 		t.Fatalf("a refused change must not be stored: %+v", got.Value)
 	}
 
+	// A lost tenant id must never reach the platform's row, which every company inherits.
+	if _, err := spec.Customise(ctx, s, uuid.Nil, []byte(`{"days":3}`)); !errors.Is(err, ErrNoTenant) {
+		t.Fatalf("a change without a tenant: %v, want ErrNoTenant", err)
+	}
+	if _, err := spec.Reset(ctx, s, uuid.Nil); !errors.Is(err, ErrNoTenant) {
+		t.Fatalf("a reset without a tenant: %v, want ErrNoTenant", err)
+	}
+	if r := must(spec.Effective(ctx, s, uuid.Nil)); r.Value.Days != 30 || r.Customised {
+		t.Fatalf("a read without a tenant gives what every company inherits: %+v", r)
+	}
+
 	if r := must(spec.Customise(ctx, s, shop, []byte(`{"alert":false}`))); r.Customised {
 		t.Fatalf("a field set back to the inherited value is no longer the company's own: %+v", r)
 	}

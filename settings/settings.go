@@ -21,11 +21,16 @@ import (
 )
 
 // Platform is the owner of the platform's own row: pass it as the tenant to read or change what
-// every company inherits.
-var Platform = uuid.Nil
+// every company inherits. It is not uuid.Nil, so a tenant id that got lost on the way never
+// changes the platform's row.
+var Platform = uuid.Max
 
-// ErrInvalid wraps a change the setting does not allow. Handlers answer 400.
-var ErrInvalid = errors.New("invalid setting")
+var (
+	// ErrInvalid wraps a change the setting does not allow. Handlers answer 400.
+	ErrInvalid = errors.New("invalid setting")
+	// ErrNoTenant refuses a change for uuid.Nil.
+	ErrNoTenant = errors.New("settings: a change needs a tenant")
+)
 
 // Where a field of a Record came from.
 const (
@@ -86,6 +91,9 @@ func load(ctx context.Context, s Store, key string, tenantID uuid.UUID) (inherit
 // Customise applies a JSON object with the fields to change and stores only what differs from the
 // layers below. A field set back to the inherited value stops being the company's own.
 func (sp Spec[T]) Customise(ctx context.Context, s Store, tenantID uuid.UUID, patch []byte) (Record[T], error) {
+	if tenantID == uuid.Nil {
+		return Record[T]{}, ErrNoTenant
+	}
 	inherited, own, err := load(ctx, s, sp.Key, tenantID)
 	if err != nil {
 		return Record[T]{}, err
@@ -130,6 +138,9 @@ func (sp Spec[T]) Customise(ctx context.Context, s Store, tenantID uuid.UUID, pa
 
 // Reset removes the company's row, so it inherits every field again.
 func (sp Spec[T]) Reset(ctx context.Context, s Store, tenantID uuid.UUID) (Record[T], error) {
+	if tenantID == uuid.Nil {
+		return Record[T]{}, ErrNoTenant
+	}
 	if err := s.Delete(ctx, sp.Key, tenantID); err != nil {
 		return Record[T]{}, err
 	}

@@ -181,7 +181,7 @@ Two small packages so every service treats phone numbers and email addresses the
 
 Only services that import `contact` pull in `nyaruka/phonenumbers`.
 
-### Inherited settings: `settings` (v0.29.0)
+### Inherited settings: `settings` (use v0.29.2 or later)
 
 A setting that a company inherits from the platform and may customise. Describe it once and use the
 same three calls everywhere:
@@ -198,7 +198,8 @@ rec, err = leavePolicy.Reset(ctx, store, tenantID)
 ```
 
 - Layers: the default in code, the platform's row, the company's row. `settings.Platform` as the tenant
-  reads or changes the platform's row.
+  reads or changes the platform's row. It is a marker of its own and not `uuid.Nil`: a change for
+  `uuid.Nil` is refused with `ErrNoTenant`, a read for it gives what every company inherits.
 - A row stores only the fields that differ from the layer below, so a company keeps following the
   platform for what it never touched. Never copy defaults into a row, and never seed them.
 - `errors.Is(err, settings.ErrInvalid)` is a 400.
