@@ -15,7 +15,8 @@ Standardized HTTP middleware for Codevertex microservices, eliminating code dupl
 - **CORS / StandardCORS** - the one browser cross-origin policy for every service
 - **RequireServiceKey / ValidServiceKey** - constant-time, fail-closed service-to-service key check
 - **StaticMedia, MediaSigner, IsStreaming / BypassForStreaming** - media serving and streaming helpers
-- Sub-packages: `contact`, `money`, `tax`, `pii`, `objectstore`, `tenantexport`, `recap`, `settings`
+- Sub-packages: `contact`, `money`, `tax`, `pii`, `objectstore`, `tenantexport`, `recap`, `settings`,
+  `personname` (the one way every service addresses a person: a real first name, else a polite fallback)
 
 ## Installation
 
